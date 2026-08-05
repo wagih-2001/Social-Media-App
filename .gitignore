@@ -1,0 +1,6 @@
+# Dependency folders
+node_modules/
+
+# Build output
+dist/
+
