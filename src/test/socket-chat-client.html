@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Social Media - Real-time Chat Tester</title>
+    <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b1020;
+        --panel: #141c2f;
+        --panel2: #0d1527;
+        --border: #2b3a56;
+        --text: #e8eefb;
+        --muted: #9aa9c2;
+        --accent: #7c9cff;
+        --green: #39c98a;
+        --red: #ff6b78;
+        --yellow: #f5c451;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 22px;
+        background: radial-gradient(circle at top left, #172545, var(--bg) 48%);
+        color: var(--text);
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 1250px;
+        margin: auto;
+      }
+      h1 {
+        margin: 0 0 5px;
+        font-size: 26px;
+      }
+      h2 {
+        font-size: 17px;
+        margin: 0 0 13px;
+      }
+      p,
+      .hint {
+        color: var(--muted);
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: 370px minmax(0, 1fr);
+        gap: 17px;
+      }
+      .panel {
+        background: rgba(20, 28, 47, 0.97);
+        border: 1px solid var(--border);
+        border-radius: 13px;
+        padding: 17px;
+        margin: 15px 0;
+        box-shadow: 0 10px 28px #0002;
+      }
+      label {
+        display: block;
+        color: var(--muted);
+        margin: 11px 0 5px;
+      }
+      input,
+      textarea,
+      select {
+        width: 100%;
+        padding: 10px;
+        background: var(--panel2);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        color: var(--text);
+        outline: none;
+      }
+      input:focus,
+      textarea:focus {
+        border-color: var(--accent);
+      }
+      button {
+        border: 0;
+        border-radius: 8px;
+        padding: 10px 13px;
+        background: var(--accent);
+        color: #081020;
+        font-weight: 650;
+        cursor: pointer;
+      }
+      button.secondary {
+        background: #34435f;
+        color: white;
+      }
+      button.danger {
+        background: #a83f50;
+        color: white;
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 11px;
+      }
+      .status {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 13px;
+        color: var(--muted);
+      }
+      .dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--red);
+      }
+      .dot.online {
+        background: var(--green);
+      }
+      .hint {
+        font-size: 12px;
+        margin-top: 7px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 9px;
+      }
+      .room {
+        color: var(--yellow);
+        overflow-wrap: anywhere;
+      }
+      #events {
+        height: 300px;
+        overflow: auto;
+        background: #080e1b;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px;
+        font:
+          12px/1.5 ui-monospace,
+          monospace;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .event {
+        padding: 7px 0;
+        border-bottom: 1px solid #1d2940;
+      }
+      .success {
+        color: var(--green);
+      }
+      .error {
+        color: var(--red);
+      }
+      .info {
+        color: #b8c9ff;
+      }
+      #chatMessages {
+        height: 270px;
+        overflow: auto;
+        background: #080e1b;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 12px;
+        margin: 10px 0;
+      }
+      .msg {
+        max-width: 85%;
+        padding: 9px 11px;
+        border-radius: 10px;
+        margin: 7px 0;
+        background: #263653;
+        overflow-wrap: anywhere;
+      }
+      .msg.mine {
+        margin-left: auto;
+        background: #344c7b;
+      }
+      .msg small {
+        display: block;
+        color: #c1cce0;
+        font-size: 10px;
+        margin-top: 4px;
+      }
+      #typingStatus {
+        min-height: 20px;
+        color: var(--yellow);
+        font-size: 12px;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      code {
+        color: #c6d4ff;
+      }
+      @media (max-width: 850px) {
+        body {
+          padding: 12px;
+        }
+        .layout {
+          grid-template-columns: 1fr;
+        }
+        .row {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Real-time Chat Tester</h1>
+      <p>
+        Socket.IO test client for authentication, rooms, messaging, typing,
+        delivery, seen status and unread count.
+      </p>
+
+      <div class="layout">
+        <section>
+          <div class="panel">
+            <h2>1. Socket Connection</h2>
+            <label for="serverUrl">Backend URL</label
+            ><input id="serverUrl" value="http://127.0.0.1:3000" />
+            <label for="token">Access Token (without Bearer)</label
+            ><textarea
+              id="token"
+              rows="3"
+              placeholder="Paste accessToken"
+            ></textarea>
+            <label for="role">Role</label
+            ><select id="role">
+              <option>USER</option>
+              <option>ADMIN</option>
+            </select>
+            <div class="actions">
+              <button id="connectBtn">Connect</button
+              ><button id="disconnectBtn" class="danger" disabled>
+                Disconnect
+              </button>
+            </div>
+            <div class="status">
+              <span id="dot" class="dot"></span
+              ><span id="status">Disconnected</span>
+            </div>
+            <div class="hint">
+              Authentication payload: { token, role }. Token must be raw,
+              without Bearer.
+            </div>
+          </div>
+
+          <div class="panel">
+            <h2>2. Conversation Room</h2>
+            <label for="conversationId">Conversation ID</label
+            ><input id="conversationId" placeholder="MongoDB ObjectId" />
+            <div class="actions">
+              <button id="joinBtn" disabled>Join Conversation</button
+              ><button id="unreadBtn" class="secondary" disabled>
+                Get Unread Count
+              </button>
+            </div>
+            <div class="hint">
+              Join must succeed before sending messages or typing events.
+            </div>
+            <div style="margin-top: 10px">
+              Room: <span id="room" class="room">None</span>
+            </div>
+            <div>Unread total: <b id="unreadTotal">0</b></div>
+          </div>
+
+          <div class="panel">
+            <h2>3. Test Guide</h2>
+            <ol class="hint">
+              <li>Connect with participant A and join a conversation.</li>
+              <li>
+                Open this page in another tab/browser using participant B.
+              </li>
+              <li>Join the same conversation from B.</li>
+              <li>Send messages, test typing, mark seen and delete.</li>
+              <li>
+                Try a third user who is not a participant; joining must be
+                rejected.
+              </li>
+            </ol>
+          </div>
+        </section>
+
+        <section>
+          <div class="panel">
+            <h2>4. Messages</h2>
+            <div id="chatMessages"></div>
+            <div id="typingStatus"></div>
+            <label for="messageContent">Message</label>
+            <textarea
+              id="messageContent"
+              rows="2"
+              placeholder="Write a message..."
+            ></textarea>
+            <div class="actions">
+              <button id="sendBtn" disabled>Send Message</button>
+              <button id="seenBtn" class="secondary" disabled>
+                Mark Messages Seen
+              </button>
+              <button id="stopTypingBtn" class="secondary" disabled>
+                Stop Typing
+              </button>
+            </div>
+            <label for="deleteMessageId"
+              >Message ID to delete (your own message)</label
+            >
+            <input id="deleteMessageId" placeholder="Paste message _id" />
+            <div class="actions">
+              <button id="deleteBtn" class="danger" disabled>
+                Delete Message
+              </button>
+            </div>
+            <div class="hint">
+              Typing event is emitted while you type. Send and delete use
+              Socket.IO, not the REST endpoints.
+            </div>
+          </div>
+
+          <div class="panel">
+            <h2>5. Socket Event Logs</h2>
+            <div id="events" aria-live="polite"></div>
+            <div class="actions">
+              <button id="clearBtn" class="secondary">Clear Logs</button
+              ><button id="clearChatBtn" class="secondary">
+                Clear Chat View
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <script>
+      const $ = id => document.getElementById(id);
+      let socket = null,
+        joinedConversationId = null,
+        typingTimer = null,
+        isTyping = false;
+      const renderedMessages = new Map();
+
+      function log(message, type = 'info', data) {
+        const node = document.createElement('div');
+        node.className = `event ${type}`;
+        node.textContent =
+          `[${new Date().toLocaleTimeString()}] ${message}` +
+          (data === undefined ? '' : `\\n${JSON.stringify(data, null, 2)}`);
+        $('events').prepend(node);
+      }
+      function setConnected(value) {
+        $('dot').classList.toggle('online', value);
+        $('status').textContent = value ? 'Connected' : 'Disconnected';
+        $('connectBtn').disabled = value;
+        $('disconnectBtn').disabled = !value;
+        $('joinBtn').disabled = !value;
+        $('unreadBtn').disabled = !value;
+        updateRoomControls();
+      }
+      function updateRoomControls() {
+        const joined = Boolean(socket?.connected && joinedConversationId);
+        $('sendBtn').disabled = !joined;
+        $('seenBtn').disabled = !joined;
+        $('stopTypingBtn').disabled = !joined;
+        $('deleteBtn').disabled = !joined;
+      }
+      function activeConversation() {
+        const id = $('conversationId').value.trim();
+        if (!socket?.connected) return log('Connect first.', 'error');
+        if (!/^[0-9a-fA-F]{24}$/.test(id))
+          return log('Enter a valid 24-character Conversation ID.', 'error');
+        return id;
+      }
+      function addMessage(message, mine = false) {
+        const id = message?._id || `${Date.now()}-${Math.random()}`;
+        if (renderedMessages.has(id)) return;
+        renderedMessages.set(id, true);
+        const box = document.createElement('div');
+        box.className = `msg ${mine ? 'mine' : ''}`;
+        const content = document.createElement('div');
+        content.textContent = message?.isDeleted
+          ? 'This message was deleted'
+          : message?.content || '';
+        const meta = document.createElement('small');
+        const sender = message?.sender;
+        const senderName =
+          typeof sender === 'object' && sender
+            ? `${sender.firstName || ''} ${sender.lastName || ''}`.trim()
+            : 'User';
+        meta.textContent = `${mine ? 'You' : senderName} · ${message?.createdAt ? new Date(message.createdAt).toLocaleTimeString() : new Date().toLocaleTimeString()} · ${message?.seenAt ? 'Seen' : message?.deliveredAt ? 'Delivered' : 'Sent'}`;
+        box.append(content, meta);
+        $('chatMessages').append(box);
+        $('chatMessages').scrollTop = $('chatMessages').scrollHeight;
+      }
+      function stopTypingEmit() {
+        if (!isTyping || !socket?.connected || !joinedConversationId) return;
+        socket.emit('stopTyping', { conversationId: joinedConversationId });
+        isTyping = false;
+      }
+      function connect() {
+        const url = $('serverUrl').value.trim(),
+          token = $('token').value.trim(),
+          role = $('role').value;
+        if (!url || !token)
+          return log('Enter backend URL and access token.', 'error');
+        if (typeof window.io !== 'function')
+          return log(
+            'Socket.IO client library failed to load. Check internet connection.',
+            'error'
+          );
+        if (socket) socket.disconnect();
+        log(`Connecting to ${url} as ${role}...`);
+        socket = window.io(url, {
+          auth: { token, role },
+          transports: ['websocket', 'polling'],
+          reconnection: true
+        });
+        socket.on('connect', () => {
+          log(`Connected: ${socket.id}`, 'success');
+          setConnected(true);
+        });
+        socket.on('connect_error', err => {
+          log(`connect_error: ${err.message}`, 'error');
+          setConnected(false);
+        });
+        socket.on('disconnect', reason => {
+          log(`disconnect: ${reason}`, 'error');
+          joinedConversationId = null;
+          $('room').textContent = 'None';
+          setConnected(false);
+        });
+        socket.on('conversationJoined', data => {
+          joinedConversationId = data.conversationId;
+          $('room').textContent =
+            data.room || `conversation:${data.conversationId}`;
+          updateRoomControls();
+          log('conversationJoined', 'success', data);
+        });
+        socket.on('socketError', data => log('socketError', 'error', data));
+        socket.on('messageSent', message => {
+          log('messageSent', 'success', message);
+          addMessage(message, true);
+        });
+        socket.on('newMessage', message => {
+          log('newMessage received', 'success', message);
+          addMessage(message, false);
+        });
+        socket.on('userTyping', data => {
+          $('typingStatus').textContent = `${data.userId} is typing...`;
+          log('userTyping', 'info', data);
+        });
+        socket.on('userStopTyping', data => {
+          $('typingStatus').textContent = '';
+          log('userStopTyping', 'info', data);
+        });
+        socket.on('messageDelivered', data =>
+          log('messageDelivered', 'success', data)
+        );
+        socket.on('messagesSeen', data => log('messagesSeen', 'success', data));
+        socket.on('unreadMessagesCount', data => {
+          $('unreadTotal').textContent = data.total ?? 0;
+          log('unreadMessagesCount', 'success', data);
+        });
+        socket.on('messageDeleted', data =>
+          log('messageDeleted', 'info', data)
+        );
+      }
+      $('connectBtn').addEventListener('click', connect);
+      $('disconnectBtn').addEventListener('click', () => {
+        if (socket) socket.disconnect();
+        socket = null;
+        joinedConversationId = null;
+        $('room').textContent = 'None';
+        setConnected(false);
+        log('Disconnected manually.');
+      });
+      $('joinBtn').addEventListener('click', () => {
+        const id = activeConversation();
+        if (!id) return;
+        log('Emitting joinConversation', 'info', { conversationId: id });
+        socket.emit('joinConversation', { conversationId: id });
+      });
+      $('sendBtn').addEventListener('click', () => {
+        const id = joinedConversationId,
+          content = $('messageContent').value.trim();
+        if (!id) return log('Join a conversation first.', 'error');
+        if (!content) return log('Message cannot be empty.', 'error');
+        socket.emit('sendMessage', { conversationId: id, content });
+        $('messageContent').value = '';
+        stopTypingEmit();
+      });
+      $('messageContent').addEventListener('input', () => {
+        if (!socket?.connected || !joinedConversationId) return;
+        if (!isTyping) {
+          socket.emit('typing', { conversationId: joinedConversationId });
+          isTyping = true;
+        }
+        clearTimeout(typingTimer);
+        typingTimer = setTimeout(stopTypingEmit, 1200);
+      });
+      $('stopTypingBtn').addEventListener('click', stopTypingEmit);
+      $('deleteBtn').addEventListener('click', () => {
+        if (!joinedConversationId)
+          return log('Join a conversation first.', 'error');
+        const messageId = $('deleteMessageId').value.trim();
+        if (!/^[0-9a-fA-F]{24}$/.test(messageId))
+          return log('Enter a valid Message ID.', 'error');
+        socket.emit('deleteMessage', {
+          conversationId: joinedConversationId,
+          messageId
+        });
+        log('Emitting deleteMessage', 'info', {
+          conversationId: joinedConversationId,
+          messageId
+        });
+      });
+      $('seenBtn').addEventListener('click', () => {
+        if (!joinedConversationId) return;
+        socket.emit('markMessagesSeen', {
+          conversationId: joinedConversationId
+        });
+        log('Emitting markMessagesSeen', {
+          conversationId: joinedConversationId
+        });
+      });
+      $('unreadBtn').addEventListener('click', () => {
+        if (!socket?.connected) return;
+        socket.emit('getUnreadMessagesCount');
+        log('Emitting getUnreadMessagesCount');
+      });
+      $('clearBtn').addEventListener(
+        'click',
+        () => ($('events').innerHTML = '')
+      );
+      $('clearChatBtn').addEventListener('click', () => {
+        $('chatMessages').innerHTML = '';
+        renderedMessages.clear();
+      });
+      setConnected(false);
+      log('Tester ready. Connect with a participant access token.');
+    </script>
+  </body>
+</html>

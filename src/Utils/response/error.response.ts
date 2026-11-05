@@ -1,5 +1,5 @@
-import { env } from '../../config/config.service';
 import { NextFunction, Request, Response } from 'express';
+import { env } from '../../config/config.service';
 
 export interface IError extends Error {
   statusCode?: number;
@@ -26,15 +26,21 @@ export class BadRequestException extends ApplicationsExceptions {
   }
 }
 
-export class NotFoundException extends ApplicationsExceptions {
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, 404, options);
-  }
-}
-
 export class UnauthorizedException extends ApplicationsExceptions {
   constructor(message: string, options?: ErrorOptions) {
     super(message, 401, options);
+  }
+}
+
+export class ForbiddenException extends ApplicationsExceptions {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, 403, options);
+  }
+}
+
+export class NotFoundException extends ApplicationsExceptions {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, 404, options);
   }
 }
 
@@ -47,11 +53,6 @@ export class ConflictException extends ApplicationsExceptions {
 export class TooManyRequestsException extends ApplicationsExceptions {
   constructor(message: string, options?: ErrorOptions) {
     super(message, 429, options);
-  }
-}
-export class ForbiddenException extends ApplicationsExceptions {
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, 403, options);
   }
 }
 
@@ -67,11 +68,12 @@ export const globalErrorHandler = (
   if (statusCode >= 500) {
     console.error('Internal Server Error:', err);
   }
+
   res.status(statusCode).json({
     name: err.name,
     statusCode,
     message: err.message,
     stack: isDev ? err.stack : undefined,
-    cause: err.cause
+    cause: statusCode < 500 ? err.cause : undefined
   });
 };
